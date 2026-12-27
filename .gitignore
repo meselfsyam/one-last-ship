@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.DS_Store
+.live
+dist-public
+.wrangler
+.host-key
+.env.public.local
+video
+.env.local
+.env.*.local
+.host-key.new
+*.log

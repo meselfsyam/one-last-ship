@@ -1,0 +1,11 @@
+node_modules
+dist
+.git
+.DS_Store
+.live
+video
+dist-public
+.wrangler
+.host-key
+.env.public.local
+.host-key.new
