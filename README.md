@@ -1,5 +1,7 @@
 # One Last Ship
 
+**Live: https://one-last-ship.one-last-ship.workers.dev**
+
 A local, projector-friendly planetarium show made from the room's 2026 builds.
 
 This is a single Vite app with a small in-process API, not a monorepo.
