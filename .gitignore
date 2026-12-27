@@ -13,3 +13,4 @@ video
 *.log
 .env
 stars-backup*.sql
+wrangler.deploy.jsonc

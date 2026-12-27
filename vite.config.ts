@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
 
+// The event stage: a small in-memory API for one computer and one room. The public site uses worker/ instead.
 type Entry = { id: string; ship: string; alias: string; need: string; offer: string; quote: string; photo: boolean; visible: boolean; createdAt: number };
 const entries: Entry[] = [];
 const photos = new Map<string, Buffer>();

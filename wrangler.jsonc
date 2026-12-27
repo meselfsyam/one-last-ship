@@ -5,7 +5,7 @@
   "workers_dev": true,
   "observability": { "enabled": true },
   "assets": { "directory": "dist-public", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
-  // publish.sh fills in database_id the first time.
+  // "local" is a placeholder. publish.sh puts your own database id in wrangler.deploy.jsonc.
   "d1_databases": [{ "binding": "DB", "database_name": "one-last-ship", "database_id": "local", "migrations_dir": "migrations" }],
   // 8 submissions a minute from one network
   "ratelimits": [{ "name": "LIMIT", "namespace_id": "2601", "simple": { "limit": 8, "period": 60 } }]

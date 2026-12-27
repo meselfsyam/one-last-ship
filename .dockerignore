@@ -12,3 +12,4 @@ dist-public
 .env
 .env.local
 stars-backup*.sql
+wrangler.deploy.jsonc

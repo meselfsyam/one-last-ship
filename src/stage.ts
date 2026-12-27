@@ -217,13 +217,13 @@ export function initSky(demo, options={}) {
       if(n===3)await voyage(run);
       if(n===4){
         const pairs=pickMatches(cast());
-        if(!pairs.length){say('<span>THE NEXT THING</span><b>Find your person in the room.</b>');return;}
+        if(!pairs.length){say(`<span>THE NEXT THING</span><b>${open?'Your match has not joined yet.':'Find your person in the room.'}</b>`);return;}
         for(const pair of pairs){let placed;await warp(run,()=>{clearGroup();arrive(true);placed=placeGroup(pair);hops++;});
           Object.assign(goal,{sx:-4,sy:-6.7,sz:1,yaw:.35,size:.36,drift:.14});say('<span>TWO SHIPS, ONE HEADING</span><b>You two should talk.</b>');
           await run.wait(350);const [A,B]=placed.list;openProfile(A);await run.wait(400);openProfile(B);placed.rev.value=1;
           const p=A.anchor.clone(),q=B.anchor.clone(),c=new THREE.QuadraticBezierCurve3(p,p.clone().lerp(q,.5).add(V(0,5,3)),q),rev=dust([0,1,2,3].map(i=>k=>c.getPoint((i+k)/4)),[1.6,.7,1.35],.2);
           await run.tween(1500,k=>rev.value=k);burst(q,new THREE.Color(1.3,.6,1.1),160);
-          const [a,b]=pair,seeded=a.fake&&b.fake;card.innerHTML=`<div class="match-kicker">${seeded?'SEEDED EXAMPLE':'A POSSIBLE NEXT STEP'}</div><p><b>${escapeHtml(a.alias||'They')}</b> could use ${escapeHtml(a.need||'a fresh perspective')}. <b>${escapeHtml(b.alias||'They')}</b> can offer ${escapeHtml(b.offer||'an introduction')}.</p><div class="match-nudge">${seeded?'Fictional seed personas':'Find each other after the show'} <span>✦</span></div>`;
+          const [a,b]=pair,seeded=a.fake&&b.fake;card.innerHTML=`<div class="match-kicker">${seeded?'SEEDED EXAMPLE':'A POSSIBLE NEXT STEP'}</div><p><b>${escapeHtml(a.alias||'They')}</b> could use ${escapeHtml(a.need||'a fresh perspective')}. <b>${escapeHtml(b.alias||'They')}</b> can offer ${escapeHtml(b.offer||'an introduction')}.</p><div class="match-nudge">${seeded?'Fictional seed personas':open?'It might be worth a hello':'Find each other after the show'} <span>✦</span></div>`;
           card.classList.add('on');goal.sx=6;await hold(run,6500);card.classList.remove('on');}
         await voyage(run);
       }
@@ -257,7 +257,7 @@ export function initSky(demo, options={}) {
   // Fetch another random handful before this visitor runs out of new faces.
   function topUp(){if(open&&cursor!==null&&entries.length<total&&entries.length<430&&cast().filter(e=>!e.fake&&!e.shown).length<8)loadEntries(true);}
   $('#replay-arrivals')?.addEventListener('click',e=>{e.currentTarget.blur();playScene(1);});
-let joinUrl='';const refreshQr=()=>fetch('/api/info').then(r=>r.json()).then(i=>{if(i.joinUrl===joinUrl)return;joinUrl=i.joinUrl;for(const a of [$('#join-link'),$('.qr-widget')]){a.href=joinUrl;a.title=joinUrl;}$('.qr-widget img').src=`/api/qr?for=${encodeURIComponent(joinUrl)}`;}).catch(()=>{});
+  let joinUrl='';const refreshQr=()=>fetch('/api/info').then(r=>r.json()).then(i=>{if(i.joinUrl===joinUrl)return;joinUrl=i.joinUrl;for(const a of [$('#join-link'),$('.qr-widget')]){a.href=joinUrl;a.title=joinUrl;}$('.qr-widget img').src=`/api/qr?for=${encodeURIComponent(joinUrl)}`;}).catch(()=>{});
   if(!open){refreshQr();setInterval(refreshQr,5000);}
   document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.closest?.('button,a,input,textarea'))return;if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;if(e.key>='1'&&e.key<='5')playScene(Number(e.key));else if(e.key.toLowerCase()==='r'&&scene)playScene(scene);else if(e.key.toLowerCase()==='d')playScene(1);else if(e.key===' '){e.preventDefault();held=!held;progress.style.opacity=held?'.25':'1';toast(held?'<b>Holding here</b><span>Press Space to sail on</span>':'<b>Sailing on</b>');}else if(e.key==='ArrowRight')skip=true;else if(e.key.toLowerCase()==='u'){hidden.clear();localStorage.removeItem('hidden-stars');toast('<b>Hidden stars are back</b>');}});
   const mouse={x:0,y:0,sx:0,sy:0};addEventListener('pointermove',e=>{mouse.x=e.clientX/innerWidth-.5;mouse.y=e.clientY/innerHeight-.5;});
@@ -270,7 +270,7 @@ let joinUrl='';const refreshQr=()=>fetch('/api/info').then(r=>r.json()).then(i=>
   const tmp=V(),off=V(),Y=V(0,1,0);let last=performance.now(),slow=0;
   function frame(ms){
     requestAnimationFrame(frame);const raw=(ms-last)/1000,dt=Math.min(.05,Math.max(0,raw));last=ms;now+=dt;
-    // Drop resolution a step if the stage computer cannot keep up.
+    // Drop resolution a step if this computer cannot keep up.
     slow=raw>.024&&raw<.2?slow+1:Math.max(0,slow-2);if(slow>150&&ratio>.75){ratio=Math.max(.75,ratio-.25);slow=0;resize();}
     const glide=1-Math.exp(-dt*1.5);for(const k in cur)cur[k]+=(goal[k]-cur[k])*glide*(k==='lift'?.55:k==='warp'?2.2:k==='size'||k==='sy'?1.5:1);
     u.uWarp.value=cur.warp;u.uDist.value+=dt*(4+cur.warp*230);flash*=Math.exp(-dt*3.4);

@@ -1,6 +1,7 @@
 #!/bin/bash
-# One Last Ship: one command to put the show on stage and the form online.
+# Event stage, macOS only: one command to put the show on stage and the form online.
 set -u
+[ "$(uname)" = Darwin ] || { echo "go-live.sh only works on macOS. On other systems, see \"Event stage\" in README.md." >&2; exit 1; }
 cd "$(dirname "$0")" || exit 1
 APP=one-last-ship; LIVE="$PWD/.live"; mkdir -p "$LIVE"
 STAGE=http://localhost:5173; DOOR=http://127.0.0.1:5174
@@ -10,7 +11,7 @@ say() { printf '\n\033[1;33m✦\033[0m %s\n' "$*"; }
 die() { printf '\n\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 code() { curl -s -m 8 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null; }
 # Ask Cloudflare's DNS directly: macOS can remember that a brand-new name "does not exist".
-# Hotspots drop the odd connection, so one failure is not "offline".
+# Venue and phone networks drop the odd connection, so one failure is not "offline".
 public_ok() { [ -n "$1" ] || return 1; for _ in 1 2 3; do [ "$(code --doh-url https://1.1.1.1/dns-query "$1/join")" = 200 ] && return 0; done; return 1; }
 app_ok() { [ "$(code "$DOOR/join")" = 200 ] && [ "$(code "$STAGE/api/info")" = 200 ]; }
 stars() { curl -s -m 5 "$STAGE/api/entries" | grep -o '"id":' | wc -l | tr -d ' '; }
