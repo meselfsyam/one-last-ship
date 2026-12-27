@@ -1,5 +1,5 @@
 // The public sky: static files are served by Cloudflare, this handles /api only.
-const MAX_PHOTO = 60_000, MAX_BODY = 100_000;
+const MAX_PHOTO = 60_000, MAX_BODY = 100_000, MAX_STARS = 8_000; // 8,000 stars with photos fit in D1's free 500 MB
 const FIELDS = 'seq, id, ship, alias, quote, need, offer, photo';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
@@ -8,7 +8,16 @@ const token = (length: number) => { const set = 'abcdefghijkmnpqrstuvwxyzABCDEFG
 const hash = async (text: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), byte => byte.toString(16).padStart(2, '0')).join('');
 // Drop control and text-direction characters that could garble other people's names.
 const clean = (value: unknown, max: number) => Array.from(String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, max).join('');
-const hasLink = (text: string) => /https?:|www\.|\b[\w-]+\.(com|net|org|io|xyz|ru|cn|top|shop|info|link|bet|site|online)\b/i.test(text);
+// Catches web addresses, but leaves names such as Node.js and socket.io alone, and a missing space ("done.In June").
+// Links are never clickable on the page anyway.
+const hasLink = (text: string) => /https?:|www\./i.test(text) || /\b[\w-]+\.([a-z]{2,}\/|(com|net|org|xyz|ru|cn|in|top|shop|info|link|bet|site|online|app|dev|co|me|biz|club|live|store|vip)\b)/.test(text);
+// One home or phone usually holds a whole IPv6 /64, so count that as one visitor.
+const network = (ip: string) => {
+  if (!ip.includes(':')) return ip;
+  const [head, tail = ''] = ip.split('::'), left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];
+  const full = ip.includes('::') ? [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right] : left;
+  return full.slice(0, 4).map(part => parseInt(part, 16).toString(16)).join(':');
+};
 const shape = (row: any) => ({ id: row.id, ship: row.ship, alias: row.alias, quote: row.quote, need: row.need, offer: row.offer, photo: Boolean(row.photo), visible: true });
 
 async function list(url: URL, env: any) {
@@ -34,7 +43,7 @@ async function list(url: URL, env: any) {
 async function add(request: Request, env: any) {
   const origin = request.headers.get('Origin');
   if (origin && origin !== new URL(request.url).origin) return problem('Please use the form on the site.', 403);
-  const { success } = await env.LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'local' });
+  const { success } = await env.LIMIT.limit({ key: network(request.headers.get('CF-Connecting-IP') ?? 'local') });
   if (!success) return problem('Lots of stars from your network. Try again in a minute.', 429);
   if (Number(request.headers.get('Content-Length')) > MAX_BODY) return problem('That photo is too large. Try another one.', 413);
   const text = await request.text();
@@ -53,6 +62,8 @@ async function add(request: Request, env: any) {
     if (!photo || photo[0] !== 0xff || photo[1] !== 0xd8 || photo[2] !== 0xff) return problem('That photo could not be read. Try another one.');
     if (photo.length > MAX_PHOTO) return problem('That photo is too large. Try another one.', 413);
   }
+  const total = await env.DB.prepare(`SELECT value FROM totals WHERE name = 'stars'`).first();
+  if (total.value >= MAX_STARS) return problem('The sky is full. Thank you for looking up!', 409);
   const id = token(10), key = token(28);
   const work = [
     env.DB.prepare('INSERT INTO stars (id, ship, alias, quote, need, offer, photo, shuffle, key_hash, pair, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)').bind(id, star.ship, star.alias, star.quote, star.need, star.offer, photo ? 1 : 0, Math.random(), await hash(key), /^[a-f0-9]{24}$/.test(String(input.pair)) ? input.pair : null, Date.now()),

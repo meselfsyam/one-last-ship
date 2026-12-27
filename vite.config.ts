@@ -50,8 +50,8 @@ function addEntry(req: IncomingMessage, res: ServerResponse) {
         visible: Boolean(input.visible),
         createdAt: Date.now()
       };
-      if (photo && entry.visible) photos.set(entry.id, Buffer.from(photo, 'base64'));
-      entries.push(entry);
+      // Without consent to show it, nothing is kept.
+      if (entry.visible) { entries.push(entry); if (photo) photos.set(entry.id, Buffer.from(photo, 'base64')); }
       res.statusCode = 201;
       res.end(JSON.stringify(entry));
     } catch (error) {
@@ -120,8 +120,11 @@ function meetupApi(): Plugin {
       });
       server.middlewares.use('/api/phase', (req, res, next) => {
         if (req.method !== 'POST') return next();
+        // Other websites open in the same browser must not be able to close the sky.
+        const origin = req.headers.origin;
+        if (origin && URL.parse(origin)?.host !== req.headers.host) { res.statusCode = 403; res.end(); return; }
         let body = '';
-        req.on('data', chunk => { body += chunk; });
+        req.on('data', chunk => { body += chunk; if (body.length > 1000) req.destroy(); });
         req.on('end', () => {
           try { acceptingEntries = Boolean(JSON.parse(body).accepting); } catch { acceptingEntries = false; }
           res.setHeader('Content-Type', 'application/json');
@@ -148,4 +151,7 @@ function meetupApi(): Plugin {
   };
 }
 
-export default defineConfig({ plugins: [meetupApi()], server: { host: '0.0.0.0' }, build: { target: 'es2022' } });
+// The dev server is open to the local network, so it must never serve private files. The first four are Vite's own defaults.
+const PRIVATE = ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '.host-key*', 'wrangler.deploy.jsonc', 'stars-backup*.sql', '**/.live/**', '**/.wrangler/**'];
+
+export default defineConfig({ plugins: [meetupApi()], server: { host: '0.0.0.0', fs: { deny: PRIVATE } }, build: { target: 'es2022' } });

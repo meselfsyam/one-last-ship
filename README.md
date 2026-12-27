@@ -6,7 +6,7 @@ A 3D sky of the things people shipped. Add one thing you made, it becomes a star
 
 ![A glowing ship on a night sea, under a spiral galaxy](public/og.jpg)
 
-It was made for "One Last Ship", a Codex community meetup held at a planetarium in Bengaluru in December 2026. It's built with [Three.js](https://threejs.org), TypeScript and Vite, and comes in two versions that share the same show:
+It was made for "One Last Ship", a Codex community meetup held at a planetarium in Bengaluru in December 2026. It is a personal project, not affiliated with OpenAI. It's built with [Three.js](https://threejs.org), TypeScript and Vite, and comes in two versions that share the same show:
 
 | | Public site | Event stage |
 | --- | --- | --- |
@@ -40,17 +40,24 @@ Then open http://localhost:8787. The QR code points to `localhost`, so phones ca
 Publish it to your own Cloudflare account, or publish later changes. Stars are kept:
 
 ```sh
-npx wrangler login
+npx wrangler@4.177.0 login
 ./publish.sh
 ```
 
-The script creates the database, uploads the site, and prints your address and a private host link. A new address can take a few minutes to start working. If your Cloudflare account has never used Workers, open **Workers & Pages** in the dashboard once first, so that it has a `workers.dev` subdomain.
+The script creates the database, uploads the site, and prints your address and a private host link. A new address can take a few minutes to start working. If your Cloudflare account has never used Workers, open **Workers & Pages** in the dashboard once first, so that it has a `workers.dev` subdomain. If your login has several accounts, choose one in `.env`; `.env.example` shows how.
+
+Back up every star and photo, after your first publish:
+
+```sh
+npx wrangler@4.177.0 d1 export one-last-ship --remote -c wrangler.deploy.jsonc --output stars-backup.sql
+```
 
 How it behaves:
 
 - On a computer, "Add your star" shows a QR code. When the form is sent from the phone, the computer flies to the new star. On a phone, the form opens directly.
-- **Nothing is moderated before it appears.** Links are refused, and each network can add about 8 stars a minute.
-- To remove a star, open the host link and click that person's portrait. People can also remove their own star from the browser they added it with. The host key is saved in `.host-key`, which git ignores.
+- **Nothing is moderated before it appears.** Most web addresses are refused, each network can add about 8 stars a minute, and the sky holds 8,000 stars.
+- The database keeps what people typed, their photo and the time, but no IP addresses. Cloudflare's request logs are separate: `observability` in `wrangler.jsonc` controls them.
+- To remove a star, open the host link and click that person's portrait. People can also remove their own star from the browser they added it with. The host key is saved in `.host-key`, which git ignores. Publishing from another copy without that file makes a new key, and the old host link stops working.
 - Photos can be up to 15 MB. They are cropped and shrunk in the browser to about 40 KB, and the server refuses anything over 60 KB.
 - Real people come first, in random order. The made-up examples disappear once a visitor has loaded 24 real stars.
 
@@ -61,6 +68,8 @@ npm run dev
 ```
 
 Open http://localhost:5173 on the computer connected to the projector. People on the same network can scan the QR code to open the form. This is a development server that everyone on the network can reach, including its controls, so only use it on a network you trust.
+
+If phones can't open the QR code's address, the app picked the wrong network. Set the address yourself: `PUBLIC_URL=http://<your-ip>:5173 npm run dev`.
 
 ### Going online at an event (macOS)
 
@@ -97,6 +106,8 @@ The stage runs by itself, and these keys let a host steer it:
 | **R** | Restart the current scene |
 | **U** | Bring back everyone hidden in this browser |
 
+Most of these also work on the public site, where they only affect the visitor's own screen.
+
 Nothing is moderated here either. Click a portrait to hide that person in this browser.
 
 ## The show
@@ -107,11 +118,11 @@ Whoever has been shown least goes next, and real people go ahead of the 25 ficti
 
 ## Make it your own
 
-- **Words:** the title, place, year and form text are in `src/main.ts` and `index.html`.
+- **Words:** the title, place, year and form text are in `src/main.ts` and `index.html`; the captions during the show are in `src/stage.ts`.
 - **Example people:** the `demo` list in `src/main.ts`. They are fictional.
 - **Constellation names and sights:** `names` and `SIGHTS` in `src/stage.ts`.
-- **Link preview picture:** `public/og.jpg`.
-- **Name on Cloudflare:** replace `one-last-ship` in `wrangler.jsonc`, `publish.sh` and the `dev:public` script in `package.json`.
+- **Link preview picture:** `public/og.jpg`. The title, place and year are part of the picture.
+- **Name on Cloudflare:** replace `one-last-ship` in `wrangler.jsonc`, `publish.sh` and the `dev:public` script in `package.json`. Do this before your first publish: a new name starts with an empty sky.
 
 ## Where things are
 

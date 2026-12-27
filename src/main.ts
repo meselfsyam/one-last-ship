@@ -94,7 +94,7 @@ function wireForm(form: HTMLFormElement, onSent: (star: any, visible: boolean) =
 function renderJoin() {
   app.innerHTML = `<main class="join-shell"><section class="join-card"><div class="eyebrow"><span class="live-dot"></span> BENGALURU · 2026</div><h1>What did you<br><em>ship?</em></h1><p class="join-intro">Add one small thing to tonight's sky. A scrappy side project counts. So does a thing you almost abandoned.</p>${formMarkup()}</section><div class="join-foot"><span>✦</span> ONE LAST SHIP <span>·</span> A SKY MADE TOGETHER</div></main>`;
   const form = document.querySelector<HTMLFormElement>('#join-form')!;
-  wireForm(form, (_star, visible) => { form.innerHTML = `<div class="sent-mark">✦</div><h2>${visible ? 'Your star is in.' : 'Your note is saved.'}</h2><p class="join-intro">${visible ? 'Look up when the sky opens. You might spot it.' : 'It won’t appear on the big screen.'}</p><button class="submit" type="button" onclick="location.reload()">Add another <span>↗</span></button>`; });
+  wireForm(form, (_star, visible) => { form.innerHTML = `<div class="sent-mark">✦</div><h2>${visible ? 'Your star is in.' : 'Nothing was sent to the sky.'}</h2><p class="join-intro">${visible ? 'Look up when the sky opens. You might spot it.' : 'You left the box unticked, so it was not shown or kept.'}</p><button class="submit" type="button" onclick="location.reload()">Add another <span>↗</span></button>`; });
 }
 
 function renderSky() {
@@ -105,28 +105,29 @@ function renderSky() {
   document.body.classList.toggle('public', PUBLIC);
   app.innerHTML = `<div id="sky-wrap"><canvas id="sky"></canvas><div class="vignette"></div><div class="stage-top"><div class="brand"><span class="brand-star">✦</span><span>ONE LAST SHIP</span></div><div class="stage-meta">BENGALURU <i></i> 2026</div></div><div class="stage-title"><div class="eyebrow">${PUBLIC ? 'A SKY OF THINGS PEOPLE SHIPPED' : 'A YEAR, HELD IN COMMON'}</div><h1>One Last <em>Ship</em></h1><p>what we made, together</p></div><div class="scene-caption" id="scene-caption"></div><div class="entry-label" id="entry-label"></div><div id="profiles"></div><div class="toast" id="toast"></div><div class="match-card" id="match-card"></div><div class="stage-bottom">${bottom}</div>${qr}<div class="scene-progress"><div id="progress-fill"></div></div><div class="demo-banner on" id="demo-banner"><i class="legend-demo"></i> ${PUBLIC ? 'MADE-UP EXAMPLES' : 'SEEDED STARS'} <i class="legend-live"></i> ${PUBLIC ? 'REAL PEOPLE' : 'LIVE SUBMISSIONS'}</div></div>${PUBLIC ? '<dialog id="sheet" class="sheet" aria-label="Add your star"></dialog>' : ''}`;
   const star = new URLSearchParams(location.search).get('star') ?? '';
-  const stage = import('./stage').then(m => m.initSky(demo, { open: PUBLIC, star, mine: saved()?.id }));
+  const stage = import('./stage').then(m => m.initSky(demo, { open: PUBLIC, star, mine: saved().at(-1)?.id }));
   stage.catch(error => { console.error(error); document.querySelector('.stage-title p')!.textContent = 'Your browser could not draw the 3D sky, but you can still add a star.'; });
   if (PUBLIC) publicControls(stage);
 }
 
 type Saved = { id: string; key: string; ship: string; alias: string };
-function saved(): Saved | null { try { return JSON.parse(localStorage.getItem('my-star') || 'null'); } catch { return null; } }
-function save(star: Saved | null) { try { star ? localStorage.setItem('my-star', JSON.stringify(star)) : localStorage.removeItem('my-star'); } catch { /* private browsing: the star still works */ } }
+// Every star added from this browser, newest last, with the key that lets it be removed. 'my-star' held only one.
+function saved(): Saved[] { try { const old = JSON.parse(localStorage.getItem('my-star') || 'null'), list = JSON.parse(localStorage.getItem('my-stars') || '[]'); return old && !list.some(star => star.id === old.id) ? [old, ...list] : list; } catch { return []; } }
+function save(stars: Saved[]) { try { localStorage.setItem('my-stars', JSON.stringify(stars)); localStorage.removeItem('my-star'); } catch { /* private browsing: the star still works */ } }
 
 function publicControls(stage: Promise<any>) {
   const $ = <T extends HTMLElement>(id: string) => document.querySelector<T>(id)!;
   const sheet = $<HTMLDialogElement>('#sheet'), cta = $('#add-star'), pause = $('#pause');
   const pair = /^[a-f0-9]{24}$/.exec(new URLSearchParams(location.search).get('pair') ?? '')?.[0] ?? '', phone = matchMedia('(pointer: coarse)').matches;
-  let mine = saved(), latest: any = null, paused = false;
-  const label = () => { cta.innerHTML = `<span>✦</span> ${mine ? 'My star' : 'Add your star'}`; };
+  let stars = saved(), mine: Saved | undefined = stars.at(-1), latest: any = null, paused = false;
+  const label = () => { cta.innerHTML = `<span>✦</span> ${stars.length > 1 ? 'My stars' : mine ? 'My star' : 'Add your star'}`; };
   const hold = (on: boolean) => stage.then(s => s.hold(on)).catch(() => {});
   const link = () => `${location.origin}/?star=${mine!.id}`;
   const close = () => sheet.close();
   function frame(inner: string) { sheet.innerHTML = `<div class="join-card"><button class="sheet-close" type="button" aria-label="Close">×</button>${inner}</div>`; sheet.querySelector('.sheet-close')!.addEventListener('click', close); sheet.scrollTop = 0; }
   function showForm() {
     frame(`<div class="eyebrow"><span class="live-dot"></span> JOIN THE SKY</div><h1>What did you <em>ship?</em></h1><p class="join-intro">Big, small, or almost abandoned. It all counts.</p>${formMarkup()}`);
-    wireForm(sheet.querySelector('form')!, star => { mine = { id: star.id, key: star.key, ship: star.ship, alias: star.alias }; latest = star; save(mine); label(); history.replaceState(null, '', `/?star=${star.id}`); showMine(true); }, pair);
+    wireForm(sheet.querySelector('form')!, star => { mine = { id: star.id, key: star.key, ship: star.ship, alias: star.alias }; latest = star; stars = [...stars, mine]; save(stars); label(); history.replaceState(null, '', `/?star=${star.id}`); showMine(true); }, pair);
   }
   // On a computer: show a QR code, wait for the phone, then fly this screen to the new star.
   async function showQr() {
@@ -148,9 +149,10 @@ function publicControls(stage: Promise<any>) {
   }
 
   function showMine(fresh = false) {
-    frame(`<div class="sent-mark">✦</div><h2>${fresh ? 'Your star is in.' : 'Your star'}</h2><p class="join-intro">${fresh ? pair ? 'Look at your computer: the ship is on its way there now. You can fly there on this phone too.' : 'The ship knows the way. Go and see it, then share it with friends.' : ''}<b class="my-ship"></b></p><button class="submit" type="button" id="fly">Fly to my star <span>↗</span></button><button class="ghost" type="button" id="share">Share my star</button><div class="small-row"><button type="button" id="another">Add another</button><button type="button" id="remove">Remove my star</button></div><p class="join-note" id="mine-note" role="status"></p>`);
+    frame(`<div class="sent-mark">✦</div><h2>${fresh ? 'Your star is in.' : 'Your star'}</h2><p class="join-intro">${fresh ? pair ? 'Look at your computer: the ship is on its way there now. You can fly there on this phone too.' : 'The ship knows the way. Go and see it, then share it with friends.' : ''}<b class="my-ship"></b></p><button class="submit" type="button" id="fly">Fly to my star <span>↗</span></button><button class="ghost" type="button" id="share">Share my star</button><div class="small-row"><button type="button" id="another">Add another</button><button type="button" id="remove">Remove this star</button></div><p class="join-note" id="mine-note" role="status"></p>${stars.length > 1 ? '<div class="other-stars"><span>Your other stars</span></div>' : ''}`);
+    for (const other of stars.filter(star => star.id !== mine!.id).reverse()) { const button = document.createElement('button'); button.type = 'button'; button.textContent = other.ship; button.addEventListener('click', () => { mine = other; showMine(); }); $('.other-stars').append(button); }
     const note = $('#mine-note'); $('.my-ship').textContent = fresh ? '' : mine!.ship;
-    $('#fly').addEventListener('click', () => { close(); stage.then(s => s.visit(mine!.id, latest)).catch(() => {}); });
+    $('#fly').addEventListener('click', () => { close(); stage.then(s => s.visit(mine!.id, latest?.id === mine!.id ? latest : null)).catch(() => {}); });
     $('#share').addEventListener('click', async () => {
       const data = { title: 'One Last Ship', text: `I shipped: ${mine!.ship}. Fly to my star:`, url: link() };
       try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share(data); else { await navigator.clipboard.writeText(link()); note.textContent = 'Link copied. It opens right on your star.'; } }
@@ -163,8 +165,8 @@ function publicControls(stage: Promise<any>) {
       button.disabled = true;
       const response = await fetch(`/api/entries/${mine!.id}`, { method: 'DELETE', headers: { 'X-Star-Key': mine!.key } }).catch(() => null);
       if (!response?.ok) { button.disabled = false; note.textContent = 'Could not remove it. Check your connection and try again.'; return; }
-      const id = mine!.id; mine = latest = null; save(null); label(); history.replaceState(null, '', '/'); stage.then(s => s.forget(id)).catch(() => {});
-      frame('<div class="sent-mark">✧</div><h2>Your star is gone.</h2><p class="join-intro">Your words and photo have been deleted. Come back any time.</p>');
+      const id = mine!.id; stars = stars.filter(star => star.id !== id); mine = stars.at(-1); latest = null; save(stars); label(); history.replaceState(null, '', '/'); stage.then(s => s.forget(id)).catch(() => {});
+      frame('<div class="sent-mark">✧</div><h2>Your star is gone.</h2><p class="join-intro">Your words and photo have been deleted.' + (mine ? ' Your other stars are still here.' : ' Come back any time.') + '</p>');
     });
     ($('#fly') as HTMLButtonElement).focus();
   }
