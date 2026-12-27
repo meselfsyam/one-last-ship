@@ -15,8 +15,7 @@ const $=s=>document.querySelector(s);
 const TRAIL=22, MAX=500;
 
 export function initSky(demo, options={}) {
-  const open=Boolean(options.open),touch=matchMedia('(pointer: coarse)').matches,hostKey=open?new URLSearchParams(location.hash.slice(1)).get('host'):null;
-  if(hostKey)history.replaceState(null,'',location.pathname+location.search);
+  const open=Boolean(options.open),touch=matchMedia('(pointer: coarse)').matches,hostKey=options.host;
   const renderer=new THREE.WebGLRenderer({canvas:$('#sky'),antialias:false,powerPreference:'high-performance'});
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.92;
   const world=new THREE.Scene(),camera=new THREE.PerspectiveCamera(45,1,.1,400),u=makeUniforms();
@@ -103,7 +102,7 @@ export function initSky(demo, options={}) {
   entries.forEach(e=>e.order=Math.random());
   function nextGroup(){
     const all=cast().sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||(a.shown??0)-(b.shown??0)||(a.fake?1:0)-(b.fake?1:0)||a.order-b.order);if(!all.length)return null;
-    const size=innerWidth<innerHeight*1.1?2:4,pinned=Boolean(all[0].pin),kind=kindOf(all[0]),same=all.filter(e=>kindOf(e)===kind),fresh=same.filter(e=>(e.shown??0)===(all[0].shown??0)).length;
+    const size=innerWidth<=650&&innerHeight<640?1:innerWidth<innerHeight*1.1?2:4,pinned=Boolean(all[0].pin),kind=kindOf(all[0]),same=all.filter(e=>kindOf(e)===kind),fresh=same.filter(e=>(e.shown??0)===(all[0].shown??0)).length;
     // Avoid leaving a lone star behind for the next visit.
     let people=same.slice(0,fresh===size+1?size-1:size);if(people.length<2)people=all.slice(0,size);
     people.forEach(e=>{e.shown=(e.shown??0)+1;e.pin=false;});const i=named[kind]=(named[kind]??-1)+1;return {people,pinned,name:names[kind][i%4]};
@@ -111,7 +110,7 @@ export function initSky(demo, options={}) {
   const LAYOUTS={1:[[[0,.3]]],2:[[[-.55,.3],[.55,.3]]],3:[[[-.64,.44],[0,.12],[.64,.4]],[[-.64,.3],[0,.18],[.64,.46]]],4:[[[-.73,.46],[-.245,.12],[.245,.2],[.73,.42]],[[-.73,.34],[-.245,.2],[.245,.1],[.73,.48]],[[-.73,.5],[-.245,.16],[.245,.12],[.73,.34]]]};
   const onScreen=(x,y,z=0)=>{const h=Math.tan(45*Math.PI/360)*(20-z);return V(x*h*innerWidth/innerHeight,y*h,z);};
   function placeGroup(people){
-    const set=innerWidth<innerHeight*.8&&people.length===2?[[[0,.5],[0,-.2]]]:LAYOUTS[people.length],slots=set[hops%set.length];
+    const set=innerWidth<innerHeight*.8&&people.length===2?[[[0,.56],[0,-.12]]]:LAYOUTS[people.length],slots=set[hops%set.length];
     const list=people.map((e,i)=>{const s=ensureStar(e);s.anchor=onScreen(slots[i][0],slots[i][1],Math.sin(i*2.7+hops)*1.4);s.flight=null;s.hist=[];s.lit=0;return s;});
     // Unnamed companion stars complete the figure.
     const extra=list.map((s,i)=>s.anchor.clone().add(V((i<people.length/2?-1:1)*(1.2+Math.random()*2.4),2.2+Math.random()*2,-2-Math.random()*3)));
@@ -123,11 +122,12 @@ export function initSky(demo, options={}) {
   function openProfile(s){
     if(shows.some(x=>x.s===s))return;s.lit=1;s.pop=1;burst(s.pos,s.tint,s.e.fake?90:220,.8);
     const e=s.e,el=document.createElement('article');el.className=`profile${e.fake?'':' live'}`;el.title='Click to hide this star';
-    el.innerHTML=`<div class="pic"><i></i><img alt=""></div><div class="info"><h3>${escapeHtml(e.alias||'A builder')}</h3>${e.quote?`<blockquote>“${escapeHtml(e.quote)}”</blockquote>`:''}<p><em>Shipped</em>${escapeHtml(e.ship)}</p>${e.need?`<p><em>Looking for</em>${escapeHtml(e.need)}</p>`:''}</div>`;
+    el.innerHTML=`<div class="pic"><i></i><img alt=""></div><div class="info"><h3>${escapeHtml(e.alias||'A builder')}</h3>${e.quote?`<blockquote>“${escapeHtml(e.quote)}”</blockquote>`:''}<p><em>Shipped</em>${escapeHtml(e.ship)}</p>${e.need?`<p class="need"><em>Looking for</em>${escapeHtml(e.need)}</p>`:''}</div>`;
     const img=el.querySelector('img');img.onerror=()=>{img.onerror=null;img.src=portrait(e.id+e.alias);};img.src=e.photo?`/api/photo/${encodeURIComponent(e.id)}`:portrait(e.id+e.alias);
     if(e.id===options.mine)el.classList.add('mine');
     if(open){el.title='';if(hostKey&&!e.fake){el.title='Host: remove this star for everyone';el.classList.add('host');el.onclick=async()=>{if(!confirm(`Remove ${e.alias||'this star'} for everyone?`))return;const r=await fetch(`/api/entries/${e.id}`,{method:'DELETE',headers:{'X-Host-Key':hostKey}}).catch(()=>null);if(r?.ok)forget(e.id);toast(r?.ok?'<b>Star removed</b>':'<b>Could not remove it</b><span>Check the host link</span>');};}}
-    else el.onclick=()=>{hidden.add(e.id);localStorage.setItem('hidden-stars',JSON.stringify([...hidden]));s.lit=0;s.anchor=null;close(el);toast('<b>Star hidden</b><span>Press U to bring hidden stars back</span>');};
+    if(open&&!e.fake&&!hostKey&&e.id!==options.mine){const b=document.createElement('button');b.type='button';b.className='report';b.textContent='Report';b.setAttribute('aria-label',`Report ${e.alias||'this star'}`);b.onclick=()=>options.report(e);el.querySelector('.info').append(b);}
+    if(!open)el.onclick=()=>{hidden.add(e.id);localStorage.setItem('hidden-stars',JSON.stringify([...hidden]));s.lit=0;s.anchor=null;close(el);toast('<b>Star hidden</b><span>Press U to bring hidden stars back</span>');};
     profileBox.append(el);shows.push({s,el});requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')));
   }
   function forget(id){hidden.add(id);const s=stars.get(id);if(s){s.lit=0;s.anchor=null;s.gone=true;}shows.filter(x=>x.s.e.id===id).forEach(x=>close(x.el));total=Math.max(0,total-1);showCount();}
@@ -314,5 +314,6 @@ export function initSky(demo, options={}) {
   }
   arrive(false);requestAnimationFrame(frame);loadEntries();setInterval(()=>loadEntries(),open?30000:1600);playScene(1);
   return {hold:on=>{held=on;},next:()=>{if(!inSpace&&scene===1)playScene(3);else skip=true;},forget,
+    hide:id=>{hidden.add(id);try{localStorage.setItem('hidden-stars',JSON.stringify([...hidden]));}catch{}forget(id);},
     visit:(id,star)=>{options.mine=id;let e=entries.find(x=>x.id===id);if(!e&&star){e={...star,order:0};known.add(id);entries.push(e);total++;ensureStar(e);showCount();}if(!e){location.href=`/?star=${id}`;return;}e.pin=true;held=false;meteor(true);playScene(3);}};
 }

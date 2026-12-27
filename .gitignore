@@ -14,3 +14,4 @@ video
 .env
 stars-backup*.sql
 wrangler.deploy.jsonc
+.test.log

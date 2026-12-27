@@ -13,3 +13,5 @@ dist-public
 .env.local
 stars-backup*.sql
 wrangler.deploy.jsonc
+test
+.test.log

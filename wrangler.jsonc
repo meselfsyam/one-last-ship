@@ -3,7 +3,8 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
-  "observability": { "enabled": true },
+  // Keep error messages, but not a log of every visitor's request.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "assets": { "directory": "dist-public", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
   // "local" is a placeholder. publish.sh puts your own database id in wrangler.deploy.jsonc.
   "d1_databases": [{ "binding": "DB", "database_name": "one-last-ship", "database_id": "local", "migrations_dir": "migrations" }],

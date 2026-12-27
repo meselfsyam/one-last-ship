@@ -18,7 +18,7 @@ It was made for "One Last Ship", a Codex community meetup held at a planetarium 
 ## Requirements
 
 - Node.js 22.19 or newer
-- For publishing: a Cloudflare account
+- For publishing: a Cloudflare account, and `curl`
 - For `go-live.sh`: macOS, Docker Desktop, and Homebrew or `cloudflared`
 
 ```sh
@@ -44,7 +44,7 @@ npx wrangler@4.177.0 login
 ./publish.sh
 ```
 
-The script creates the database, uploads the site, and prints your address and a private host link. A new address can take a few minutes to start working. If your Cloudflare account has never used Workers, open **Workers & Pages** in the dashboard once first, so that it has a `workers.dev` subdomain. If your login has several accounts, choose one in `.env`; `.env.example` shows how.
+The script runs the tests, updates the database, uploads the site, checks that it answers, and prints your address and a private host link. It stops at the first failure, so nothing is published if a test fails. There is no CI: publishing is always this one command. A new address can take a few minutes to start working. If your Cloudflare account has never used Workers, open **Workers & Pages** in the dashboard once first, so that it has a `workers.dev` subdomain. If your login has several accounts, choose one in `.env`; `.env.example` shows how.
 
 Back up every star and photo, after your first publish:
 
@@ -56,8 +56,9 @@ How it behaves:
 
 - On a computer, "Add your star" shows a QR code. When the form is sent from the phone, the computer flies to the new star. On a phone, the form opens directly.
 - **Nothing is moderated before it appears.** Most web addresses are refused, each network can add about 8 stars a minute, and the sky holds 8,000 stars.
-- The database keeps what people typed, their photo and the time, but no IP addresses. Cloudflare's request logs are separate: `observability` in `wrangler.jsonc` controls them.
-- To remove a star, open the host link and click that person's portrait. People can also remove their own star from the browser they added it with. The host key is saved in `.host-key`, which git ignores. Publishing from another copy without that file makes a new key, and the old host link stops working.
+- The database keeps what people typed, their photo and the time, but no IP addresses. Cloudflare keeps the Worker's error messages, but its log of every request is turned off in `wrangler.jsonc`.
+- Visitors can report a star. Open the host link and choose **Reports** to keep or remove what was reported. Nobody is notified, so check it from time to time.
+- To remove any other star, open the host link and click that person's portrait. People can also remove their own star from the browser they added it with. The host key is saved in `.host-key`, which git ignores. Publishing from another copy without that file makes a new key, and the old host link stops working.
 - Photos can be up to 15 MB. They are cropped and shrunk in the browser to about 40 KB, and the server refuses anything over 60 KB.
 - Real people come first, in random order. The made-up examples disappear once a visitor has loaded 24 real stars.
 
@@ -112,7 +113,7 @@ Nothing is moderated here either. Click a portrait to hide that person in this b
 
 ## The show
 
-The ship waits in the harbour, lifts off, and jumps at light speed from one constellation to the next. On some jumps it passes an asteroid belt, a ringed planet, a black hole or an ice world. Each constellation first appears in the distance, then opens up to introduce up to four people (two on tall screens) with a picture, a name, a funny line and what they shipped.
+The ship waits in the harbour, lifts off, and jumps at light speed from one constellation to the next. On some jumps it passes an asteroid belt, a ringed planet, a black hole or an ice world. Each constellation first appears in the distance, then opens up to introduce up to four people (two on tall screens, one on small phones) with a picture, a name, a funny line and what they shipped.
 
 Whoever has been shown least goes next, and real people go ahead of the 25 fictional examples. Real stars are gold and examples are blue. People without a photo get an illustrated portrait. The show lowers its resolution by itself on slower computers.
 
@@ -134,4 +135,9 @@ Whoever has been shown least goes next, and real people go ahead of the 25 ficti
 | `src/portrait.ts` | Illustrated portraits |
 | `worker/`, `migrations/`, `wrangler.jsonc` | Public site: API, database and Cloudflare settings |
 | `vite.config.ts` | Event stage: its small in-memory API |
+| `test/` | Tests for the public site's API. Run them with `npm test` |
 | `publish.sh`, `go-live.sh`, `Dockerfile` | Publishing the public site, and running an event |
+
+## Licence
+
+Public domain, under the [Unlicense](LICENSE): do anything you like with it, no credit needed. One exception: the small noise function in `src/world.ts` is by Inigo Quilez, under the MIT licence included there.

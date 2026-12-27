@@ -40,11 +40,21 @@ async function list(url: URL, env: any) {
   return json({ stars: rows.map(shape), cursor: fresh.results[0]?.seq ?? 0, total: sum.results[0].value });
 }
 
-async function add(request: Request, env: any) {
+// Only this site's own pages may write, and only so often from one network.
+async function refuse(request: Request, env: any, kind: string, busy: string) {
   const origin = request.headers.get('Origin');
   if (origin && origin !== new URL(request.url).origin) return problem('Please use the form on the site.', 403);
-  const { success } = await env.LIMIT.limit({ key: network(request.headers.get('CF-Connecting-IP') ?? 'local') });
-  if (!success) return problem('Lots of stars from your network. Try again in a minute.', 429);
+  const { success } = await env.LIMIT.limit({ key: kind + network(request.headers.get('CF-Connecting-IP') ?? 'local') });
+  return success ? null : problem(busy, 429);
+}
+async function isHost(request: Request, env: any) {
+  const host = request.headers.get('X-Host-Key');
+  return Boolean(host && env.HOST_KEY && await hash(host) === await hash(String(env.HOST_KEY).trim()));
+}
+
+async function add(request: Request, env: any) {
+  const refused = await refuse(request, env, '', 'Lots of stars from your network. Try again in a minute.');
+  if (refused) return refused;
   if (Number(request.headers.get('Content-Length')) > MAX_BODY) return problem('That photo is too large. Try another one.', 413);
   const text = await request.text();
   if (text.length > MAX_BODY) return problem('That photo is too large. Try another one.', 413);
@@ -77,20 +87,36 @@ async function add(request: Request, env: any) {
 async function remove(id: string, request: Request, env: any) {
   const row = await env.DB.prepare('SELECT key_hash FROM stars WHERE id = ?').bind(id).first();
   if (!row) return json({ removed: true });
-  const host = request.headers.get('X-Host-Key'), own = request.headers.get('X-Star-Key');
-  const allowed = (own && await hash(own) === row.key_hash) || (host && env.HOST_KEY && await hash(host) === await hash(env.HOST_KEY));
+  const own = request.headers.get('X-Star-Key');
+  const allowed = (own && await hash(own) === row.key_hash) || await isHost(request, env);
   if (!allowed) return problem('Only the person who added this star can remove it.', 403);
   await env.DB.batch([
     env.DB.prepare(`UPDATE totals SET value = value - 1 WHERE name = 'stars' AND EXISTS (SELECT 1 FROM stars WHERE id = ?)`).bind(id),
     env.DB.prepare('DELETE FROM photos WHERE id = ?').bind(id),
+    env.DB.prepare('DELETE FROM reports WHERE star_id = ?').bind(id),
     env.DB.prepare('DELETE FROM stars WHERE id = ?').bind(id),
   ]);
   return json({ removed: true });
 }
 
+const REASONS = ['rude', 'private', 'spam', 'other'];
+async function report(id: string, request: Request, env: any) {
+  const refused = await refuse(request, env, 'report:', 'Lots of reports from your network. Try again in a minute.');
+  if (refused) return refused;
+  const { reason } = await request.json().catch(() => ({})) as any;
+  if (!REASONS.includes(reason)) return problem('Please choose a reason.');
+  // Reports about stars that are already gone are quietly ignored.
+  await env.DB.prepare(`INSERT INTO reports (star_id, count, reason, updated_at) SELECT id, 1, ?, ? FROM stars WHERE id = ? ON CONFLICT (star_id) DO UPDATE SET count = count + 1, reason = excluded.reason, updated_at = excluded.updated_at`).bind(reason, Date.now(), id).run();
+  return json({ reported: true }, 201);
+}
+async function reports(env: any) {
+  const rows = await env.DB.prepare('SELECT stars.*, reports.count, reports.reason FROM reports JOIN stars ON stars.id = reports.star_id ORDER BY reports.count DESC, reports.updated_at DESC LIMIT 100').all();
+  return json({ reports: rows.results.map((row: any) => ({ ...shape(row), count: row.count, reason: row.reason })) });
+}
+
 export default {
   async fetch(request: Request, env: any): Promise<Response> {
-    const url = new URL(request.url), item = /^\/api\/(entries|photo)\/([A-Za-z0-9]{10})$/.exec(url.pathname);
+    const url = new URL(request.url), item = /^\/api\/(entries|photo|report)\/([A-Za-z0-9]{10})$/.exec(url.pathname);
     try {
       if (url.pathname === '/api/entries' && request.method === 'GET') return await list(url, env);
       if (url.pathname === '/api/entries' && request.method === 'POST') return await add(request, env);
@@ -100,6 +126,13 @@ export default {
         return json({ star: row ? shape(row) : null });
       }
       if (item?.[1] === 'entries' && request.method === 'DELETE') return await remove(item[2], request, env);
+      if (item?.[1] === 'report' && request.method === 'POST') return await report(item[2], request, env);
+      if (url.pathname === '/api/reports' || (item?.[1] === 'report' && request.method === 'DELETE')) {
+        if (!await isHost(request, env)) return problem('Only the host can see reports.', 403);
+        if (!item) return await reports(env);
+        await env.DB.prepare('DELETE FROM reports WHERE star_id = ?').bind(item[2]).run();
+        return json({ kept: true });
+      }
       if (item?.[1] === 'photo' && request.method === 'GET') {
         const row = await env.DB.prepare('SELECT data FROM photos WHERE id = ?').bind(item[2]).first();
         if (!row) return new Response(null, { status: 404 });

@@ -105,9 +105,13 @@ function renderSky() {
   document.body.classList.toggle('public', PUBLIC);
   app.innerHTML = `<div id="sky-wrap"><canvas id="sky"></canvas><div class="vignette"></div><div class="stage-top"><div class="brand"><span class="brand-star">✦</span><span>ONE LAST SHIP</span></div><div class="stage-meta">BENGALURU <i></i> 2026</div></div><div class="stage-title"><div class="eyebrow">${PUBLIC ? 'A SKY OF THINGS PEOPLE SHIPPED' : 'A YEAR, HELD IN COMMON'}</div><h1>One Last <em>Ship</em></h1><p>what we made, together</p></div><div class="scene-caption" id="scene-caption"></div><div class="entry-label" id="entry-label"></div><div id="profiles"></div><div class="toast" id="toast"></div><div class="match-card" id="match-card"></div><div class="stage-bottom">${bottom}</div>${qr}<div class="scene-progress"><div id="progress-fill"></div></div><div class="demo-banner on" id="demo-banner"><i class="legend-demo"></i> ${PUBLIC ? 'MADE-UP EXAMPLES' : 'SEEDED STARS'} <i class="legend-live"></i> ${PUBLIC ? 'REAL PEOPLE' : 'LIVE SUBMISSIONS'}</div></div>${PUBLIC ? '<dialog id="sheet" class="sheet" aria-label="Add your star"></dialog>' : ''}`;
   const star = new URLSearchParams(location.search).get('star') ?? '';
-  const stage = import('./stage').then(m => m.initSky(demo, { open: PUBLIC, star, mine: saved().at(-1)?.id }));
+  // The private host link ends in #host=<key>. Take the key out of the address bar straight away.
+  const host = PUBLIC ? new URLSearchParams(location.hash.slice(1)).get('host') ?? '' : '';
+  if (host) history.replaceState(null, '', location.pathname + location.search);
+  const options: any = { open: PUBLIC, star, host, mine: saved().at(-1)?.id };
+  const stage = import('./stage').then(m => m.initSky(demo, options));
   stage.catch(error => { console.error(error); document.querySelector('.stage-title p')!.textContent = 'Your browser could not draw the 3D sky, but you can still add a star.'; });
-  if (PUBLIC) publicControls(stage);
+  if (PUBLIC) publicControls(stage, options);
 }
 
 type Saved = { id: string; key: string; ship: string; alias: string };
@@ -115,7 +119,7 @@ type Saved = { id: string; key: string; ship: string; alias: string };
 function saved(): Saved[] { try { const old = JSON.parse(localStorage.getItem('my-star') || 'null'), list = JSON.parse(localStorage.getItem('my-stars') || '[]'); return old && !list.some(star => star.id === old.id) ? [old, ...list] : list; } catch { return []; } }
 function save(stars: Saved[]) { try { localStorage.setItem('my-stars', JSON.stringify(stars)); localStorage.removeItem('my-star'); } catch { /* private browsing: the star still works */ } }
 
-function publicControls(stage: Promise<any>) {
+function publicControls(stage: Promise<any>, options: any) {
   const $ = <T extends HTMLElement>(id: string) => document.querySelector<T>(id)!;
   const sheet = $<HTMLDialogElement>('#sheet'), cta = $('#add-star'), pause = $('#pause');
   const pair = /^[a-f0-9]{24}$/.exec(new URLSearchParams(location.search).get('pair') ?? '')?.[0] ?? '', phone = matchMedia('(pointer: coarse)').matches;
@@ -170,6 +174,47 @@ function publicControls(stage: Promise<any>) {
     });
     ($('#fly') as HTMLButtonElement).focus();
   }
+  options.report = (star: any) => {
+    const reasons = [['rude', 'Rude or hateful'], ['private', 'Shares someone’s private details or photo'], ['spam', 'Spam'], ['other', 'Something else']];
+    frame(`<div class="eyebrow">REPORT</div><h2>What’s wrong with this star?</h2><p class="join-intro"><b class="my-ship"></b></p><div class="reasons">${reasons.map(([value, text]) => `<button class="ghost" type="button" data-reason="${value}">${text}</button>`).join('')}</div><p class="join-note" id="report-note" role="status">The host will take a look. You won’t see this star again in this browser.</p>`);
+    $('.my-ship').textContent = [star.alias, star.ship].filter(Boolean).join(': ');
+    sheet.querySelectorAll<HTMLButtonElement>('[data-reason]').forEach(button => button.addEventListener('click', async () => {
+      button.disabled = true;
+      const response = await fetch(`/api/report/${star.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: button.dataset.reason }) }).catch(() => null);
+      if (!response?.ok) { button.disabled = false; $('#report-note').textContent = (await response?.json().catch(() => null))?.error ?? 'Could not send. Check your connection and try again.'; $('#report-note').classList.add('bad'); return; }
+      stage.then(s => s.hide(star.id)).catch(() => {});
+      frame('<div class="sent-mark">✦</div><h2>Thank you.</h2><p class="join-intro">The host will take a look. You won’t see that star again in this browser.</p>');
+    }));
+    sheet.showModal(); hold(true);
+  };
+
+  // Host only: everything visitors reported, each with a decision to make.
+  if (options.host) {
+    const button = document.createElement('button'); button.id = 'reports'; button.textContent = 'Reports'; pause.before(button);
+    const ask = (path: string, method = 'GET') => fetch(path, { method, headers: { 'X-Host-Key': options.host } }).then(async r => { if (!r.ok) throw new Error((await r.json()).error); return r.json(); });
+    const load = () => ask('/api/reports').then(({ reports }) => { button.textContent = `Reports (${reports.length})`; return reports; });
+    const showReports = async () => {
+      frame('<div class="eyebrow">HOST</div><h2>Reported stars</h2><p class="join-note" id="report-note" role="status">Loading…</p><div class="reported"></div>');
+      if (!sheet.open) { sheet.showModal(); hold(true); }
+      const note = $('#report-note');
+      try {
+        const reports = await load(); note.textContent = reports.length ? 'Keep clears the reports. Remove deletes the star for everyone.' : 'Nothing has been reported.';
+        for (const star of reports) {
+          const row = document.createElement('article');
+          row.innerHTML = `${star.photo ? '<img alt="" width="64" height="64">' : ''}<div><b></b><p></p><small></small></div><button type="button">Keep</button><button type="button">Remove</button>`;
+          const image = row.querySelector('img'), [keep, remove] = row.querySelectorAll('button'); if (image) image.src = `/api/photo/${star.id}`;
+          row.querySelector('b')!.textContent = star.alias || 'No name';
+          row.querySelector('p')!.textContent = [star.ship, star.quote, star.need, star.offer].filter(Boolean).join(' · ');
+          row.querySelector('small')!.textContent = `Reported ${star.count === 1 ? 'once' : `${star.count} times`}. Latest reason: ${star.reason}`;
+          const decide = (path: string, gone: boolean) => async () => { keep.disabled = remove.disabled = true; try { await ask(path, 'DELETE'); if (gone) stage.then(s => s.forget(star.id)).catch(() => {}); showReports(); } catch (error) { note.textContent = error.message; keep.disabled = remove.disabled = false; } };
+          keep.addEventListener('click', decide(`/api/report/${star.id}`, false)); remove.addEventListener('click', decide(`/api/entries/${star.id}`, true));
+          $('.reported').append(row);
+        }
+      } catch (error) { note.textContent = error.message; }
+    };
+    button.addEventListener('click', showReports); load().catch(() => { button.textContent = 'Reports (key not accepted)'; });
+  }
+
   const open = () => { sheet.showModal(); hold(true); if (pair && !latest) showForm(); else if (mine) showMine(); else if (phone) showForm(); else showQr(); };
   sheet.addEventListener('close', () => hold(paused));
   sheet.addEventListener('click', event => { if (event.target === sheet && !(sheet.querySelector<HTMLTextAreaElement>('#ship')?.value)) close(); });
